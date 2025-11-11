@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESP32 Sensor Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+        }
+
+        header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .last-update {
+            font-size: 1em;
+            opacity: 0.9;
+        }
+
+        .cards-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .card {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            transition: transform 0.3s;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+        }
+
+        .card-header {
+            display: flex;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+
+        .card-icon {
+            width: 50px;
+            height: 50px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            margin-right: 15px;
+        }
+
+        .temp-icon {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+        }
+
+        .humidity-icon {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+        }
+
+        .light-icon {
+            background: linear-gradient(135deg, #fa709a 0%, #fee140 100%);
+        }
+
+        .card-title {
+            font-size: 1.1em;
+            color: #666;
+            font-weight: 600;
+        }
+
+        .card-value {
+            font-size: 3em;
+            font-weight: bold;
+            color: #333;
+            margin: 10px 0;
+        }
+
+        .card-unit {
+            font-size: 0.4em;
+            color: #999;
+            margin-left: 5px;
+        }
+
+        .card-stats {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 15px;
+            padding-top: 15px;
+            border-top: 1px solid #eee;
+        }
+
+        .stat-item {
+            text-align: center;
+        }
+
+        .stat-label {
+            font-size: 0.8em;
+            color: #999;
+            margin-bottom: 5px;
+        }
+
+        .stat-value {
+            font-size: 1.1em;
+            font-weight: bold;
+            color: #555;
+        }
+
+        .charts-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(500px, 1fr));
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+
+        .chart-card {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+
+        .chart-title {
+            font-size: 1.3em;
+            font-weight: bold;
+            color: #333;
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        canvas {
+            max-height: 300px;
+        }
+
+        .loading {
+            text-align: center;
+            color: white;
+            font-size: 1.5em;
+            padding: 50px;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-size: 0.9em;
+            font-weight: bold;
+            margin-left: 10px;
+        }
+
+        .status-online {
+            background: #4caf50;
+            color: white;
+        }
+
+        .status-offline {
+            background: #f44336;
+            color: white;
+        }
+
+        @media (max-width: 768px) {
+            .charts-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            header h1 {
+                font-size: 1.8em;
+            }
+            
+            .card-value {
+                font-size: 2.5em;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🌡️ ESP32 Sensor Monitoring Dashboard</h1>
+            <div class="last-update">
+                Last Update: <span id="lastUpdate">-</span>
+                <span id="statusBadge" class="status-badge status-offline">Offline</span>
+            </div>
+        </header>
+
+        <div class="cards-grid">
+            <!-- Temperature Card -->
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-icon temp-icon">🌡️</div>
+                    <div class="card-title">Suhu</div>
+                </div>
+                <div class="card-value">
+                    <span id="tempValue">-</span><span class="card-unit">°C</span>
+                </div>
+                <div class="card-stats">
+                    <div class="stat-item">
+                        <div class="stat-label">Min</div>
+                        <div class="stat-value" id="tempMin">-</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-label">Avg</div>
+                        <div class="stat-value" id="tempAvg">-</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-label">Max</div>
+                        <div class="stat-value" id="tempMax">-</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Humidity Card -->
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-icon humidity-icon">💧</div>
+                    <div class="card-title">Kelembapan</div>
+                </div>
+                <div class="card-value">
+                    <span id="humidityValue">-</span><span class="card-unit">%</span>
+                </div>
+                <div class="card-stats">
+                    <div class="stat-item">
+                        <div class="stat-label">Min</div>
+                        <div class="stat-value" id="humidityMin">-</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-label">Avg</div>
+                        <div class="stat-value" id="humidityAvg">-</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-label">Max</div>
+                        <div class="stat-value" id="humidityMax">-</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Light Card -->
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-icon light-icon">💡</div>
+                    <div class="card-title">Kecerahan (LDR)</div>
+                </div>
+                <div class="card-value">
+                    <span id="lightValue">-</span><span class="card-unit">lux</span>
+                </div>
+                <div class="card-stats">
+                    <div class="stat-item">
+                        <div class="stat-label">Min</div>
+                        <div class="stat-value" id="lightMin">-</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-label">Avg</div>
+                        <div class="stat-value" id="lightAvg">-</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-label">Max</div>
+                        <div class="stat-value" id="lightMax">-</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="charts-grid">
+            <!-- Line Chart -->
+            <div class="chart-card">
+                <div class="chart-title">📈 Grafik Data Real-time</div>
+                <canvas id="lineChart"></canvas>
+            </div>
+
+            <!-- Bar Chart -->
+            <div class="chart-card">
+                <div class="chart-title">📊 Perbandingan Data Sensor</div>
+                <canvas id="barChart"></canvas>
+            </div>
+
+            <!-- Doughnut Chart -->
+            <div class="chart-card">
+                <div class="chart-title">🥧 Distribusi Kecerahan</div>
+                <canvas id="doughnutChart"></canvas>
+            </div>
+
+            <!-- Radar Chart -->
+            <div class="chart-card">
+                <div class="chart-title">🎯 Analisis Multi-Parameter</div>
+                <canvas id="radarChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'http://localhost:5000/api';
+        let lineChart, barChart, doughnutChart, radarChart;
+
+        // Initialize Charts
+        function initCharts() {
+            // Line Chart
+            const lineCtx = document.getElementById('lineChart').getContext('2d');
+            lineChart = new Chart(lineCtx, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [
+                        {
+                            label: 'Suhu (°C)',
+                            data: [],
+                            borderColor: '#f5576c',
+                            backgroundColor: 'rgba(245, 87, 108, 0.1)',
+                            tension: 0.4,
+                            fill: true
+                        },
+                        {
+                            label: 'Kelembapan (%)',
+                            data: [],
+                            borderColor: '#00f2fe',
+                            backgroundColor: 'rgba(0, 242, 254, 0.1)',
+                            tension: 0.4,
+                            fill: true
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    plugins: {
+                        legend: {
+                            display: true,
+                            position: 'top'
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true
+                        }
+                    }
+                }
+            });
+
+            // Bar Chart
+            const barCtx = document.getElementById('barChart').getContext('2d');
+            barChart = new Chart(barCtx, {
+                type: 'bar',
+                data: {
+                    labels: ['Suhu', 'Kelembapan', 'Kecerahan'],
+                    datasets: [{
+                        label: 'Nilai Sensor',
+                        data: [0, 0, 0],
+                        backgroundColor: [
+                            'rgba(245, 87, 108, 0.8)',
+                            'rgba(0, 242, 254, 0.8)',
+                            'rgba(254, 225, 64, 0.8)'
+                        ],
+                        borderColor: [
+                            '#f5576c',
+                            '#00f2fe',
+                            '#fee140'
+                        ],
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    plugins: {
+                        legend: {
+                            display: false
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true
+                        }
+                    }
+                }
+            });
+
+            // Doughnut Chart
+            const doughnutCtx = document.getElementById('doughnutChart').getContext('2d');
+            doughnutChart = new Chart(doughnutCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Gelap', 'Redup', 'Terang'],
+                    datasets: [{
+                        data: [33, 33, 34],
+                        backgroundColor: [
+                            'rgba(75, 0, 130, 0.8)',
+                            'rgba(255, 165, 0, 0.8)',
+                            'rgba(255, 255, 0, 0.8)'
+                        ],
+                        borderColor: '#fff',
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    plugins: {
+                        legend: {
+                            position: 'bottom'
+                        }
+                    }
+                }
+            });
+
+            // Radar Chart
+            const radarCtx = document.getElementById('radarChart').getContext('2d');
+            radarChart = new Chart(radarCtx, {
+                type: 'radar',
+                data: {
+                    labels: ['Suhu', 'Kelembapan', 'Kecerahan', 'Stabilitas', 'Kualitas'],
+                    datasets: [{
+                        label: 'Current',
+                        data: [0, 0, 0, 0, 0],
+                        backgroundColor: 'rgba(102, 126, 234, 0.2)',
+                        borderColor: 'rgba(102, 126, 234, 1)',
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    scales: {
+                        r: {
+                            beginAtZero: true,
+                            max: 100
+                        }
+                    }
+                }
+            });
+        }
+
+        // Fetch latest data
+        async function fetchLatestData() {
+            try {
+                const response = await fetch(`${API_URL}/data/latest`);
+                const data = await response.json();
+                
+                if (data.suhu !== undefined) {
+                    document.getElementById('tempValue').textContent = data.suhu.toFixed(1);
+                    document.getElementById('humidityValue').textContent = data.humidity.toFixed(1);
+                    document.getElementById('lightValue').textContent = data.lux;
+                    
+                    const timestamp = new Date(data.timestamp);
+                    document.getElementById('lastUpdate').textContent = timestamp.toLocaleString('id-ID');
+                    document.getElementById('statusBadge').textContent = 'Online';
+                    document.getElementById('statusBadge').className = 'status-badge status-online';
+                    
+                    // Update bar chart
+                    barChart.data.datasets[0].data = [data.suhu, data.humidity, data.lux / 10];
+                    barChart.update();
+                    
+                    // Update radar chart (normalized values)
+                    radarChart.data.datasets[0].data = [
+                        (data.suhu / 50) * 100,
+                        data.humidity,
+                        (data.lux / 4095) * 100,
+                        85,
+                        90
+                    ];
+                    radarChart.update();
+                }
+            } catch (error) {
+                console.error('Error fetching latest data:', error);
+                document.getElementById('statusBadge').textContent = 'Offline';
+                document.getElementById('statusBadge').className = 'status-badge status-offline';
+            }
+        }
+
+        // Fetch statistics
+        async function fetchStats() {
+            try {
+                const response = await fetch(`${API_URL}/data/stats`);
+                const stats = await response.json();
+                
+                document.getElementById('tempMin').textContent = stats.min.suhu.toFixed(1) + '°C';
+                document.getElementById('tempAvg').textContent = stats.average.suhu.toFixed(1) + '°C';
+                document.getElementById('tempMax').textContent = stats.max.suhu.toFixed(1) + '°C';
+                
+                document.getElementById('humidityMin').textContent = stats.min.humidity.toFixed(1) + '%';
+                document.getElementById('humidityAvg').textContent = stats.average.humidity.toFixed(1) + '%';
+                document.getElementById('humidityMax').textContent = stats.max.humidity.toFixed(1) + '%';
+                
+                document.getElementById('lightMin').textContent = stats.min.lux;
+                document.getElementById('lightAvg').textContent = Math.round(stats.average.lux);
+                document.getElementById('lightMax').textContent = stats.max.lux;
+            } catch (error) {
+                console.error('Error fetching stats:', error);
+            }
+        }
+
+        // Fetch all data for line chart
+        async function fetchAllData() {
+            try {
+                const response = await fetch(`${API_URL}/data`);
+                const data = await response.json();
+                
+                if (data.length > 0) {
+                    const last20 = data.slice(0, 20).reverse();
+                    
+                    lineChart.data.labels = last20.map(d => {
+                        const time = new Date(d.timestamp);
+                        return time.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+                    });
+                    
+                    lineChart.data.datasets[0].data = last20.map(d => d.suhu);
+                    lineChart.data.datasets[1].data = last20.map(d => d.humidity);
+                    lineChart.update();
+                    
+                    // Update doughnut chart (light distribution)
+                    const dark = last20.filter(d => d.lux < 1000).length;
+                    const medium = last20.filter(d => d.lux >= 1000 && d.lux < 2500).length;
+                    const bright = last20.filter(d => d.lux >= 2500).length;
+                    
+                    doughnutChart.data.datasets[0].data = [dark, medium, bright];
+                    doughnutChart.update();
+                }
+            } catch (error) {
+                console.error('Error fetching all data:', error);
+            }
+        }
+
+        // Initialize and start updates
+        initCharts();
+        fetchLatestData();
+        fetchStats();
+        fetchAllData();
+
+        // Update every 5 seconds
+        setInterval(() => {
+            fetchLatestData();
+            fetchAllData();
+        }, 5000);
+
+        // Update stats every 30 seconds
+        setInterval(fetchStats, 30000);
+    </script>
+</body>
+</html>
